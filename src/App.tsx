@@ -12,6 +12,14 @@ const ALL_IMAGES = [
   '/images/f20e99db-f6d9-46a9-ba6a-2e12633ada9d.jpg',
 ]
 
+const NAV_LINKS = [
+  { href: '#about', label: 'About' },
+  { href: '#leadership', label: 'Leadership' },
+  { href: '#community', label: 'Community' },
+  { href: '#portfolio', label: 'Portfolio' },
+  { href: '#key-info', label: 'Key Info' },
+]
+
 function useIntersection(threshold = 0.1) {
   const ref = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
@@ -25,15 +33,47 @@ function useIntersection(threshold = 0.1) {
   return { ref, visible }
 }
 
+function useActiveSection(ids: string[]) {
+  const [active, setActive] = useState('')
+  useEffect(() => {
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) setActive(e.target.id)
+        }
+      },
+      { rootMargin: '-30% 0px -60% 0px', threshold: 0 }
+    )
+    ids.forEach((id) => {
+      const el = document.getElementById(id)
+      if (el) obs.observe(el)
+    })
+    return () => obs.disconnect()
+  }, [ids.join(',')])
+  return active
+}
+
+function Skeleton({ className = '' }: { className?: string }) {
+  return <div className={`skeleton ${className}`} aria-hidden="true" />
+}
+
+function ImgWithSkeleton({ src, alt, className }: { src: string; alt: string; className?: string }) {
+  const [loaded, setLoaded] = useState(false)
+  return (
+    <div className={`img-skeleton-wrap ${className ?? ''}`}>
+      {!loaded && <Skeleton className="img-skeleton" />}
+      <img src={src} alt={alt} onLoad={() => setLoaded(true)} className={loaded ? 'loaded' : ''} />
+    </div>
+  )
+}
+
 function Slideshow({ images }: { images: string[] }) {
   const [idx, setIdx] = useState(0)
   const timerRef = useRef<ReturnType<typeof setInterval>>()
-
   useEffect(() => {
     timerRef.current = setInterval(() => setIdx(i => (i + 1) % images.length), 4000)
     return () => clearInterval(timerRef.current!)
   }, [images.length])
-
   const go = (n: number) => setIdx(((idx + n) % images.length + images.length) % images.length)
 
   return (
@@ -41,7 +81,7 @@ function Slideshow({ images }: { images: string[] }) {
       <div className="slideshow-track">
         {images.map((src, i) => (
           <div key={src} className={`slideshow-slide ${i === idx ? 'active' : ''}`}>
-            <img src={src} alt={`Yemi Adetola ${i + 1}`} />
+            <ImgWithSkeleton src={src} alt={`Yemi Adetola ${i + 1}`} />
           </div>
         ))}
       </div>
@@ -75,6 +115,8 @@ function App() {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
 
+  const activeSection = useActiveSection(NAV_LINKS.map(l => l.href.slice(1)))
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     localStorage.setItem('theme', theme)
@@ -82,24 +124,35 @@ function App() {
 
   const toggleTheme = () => setTheme(t => t === 'light' ? 'dark' : 'light')
 
+  const siteUrl = typeof window !== 'undefined' ? encodeURIComponent(window.location.href) : ''
+  const qrSrc = siteUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${siteUrl}` : ''
+
   return (
     <div className="app">
       <header className="header">
         <div className="header-inner">
           <a href="#" className="logo">Yemi Adetola</a>
           <nav className={`nav ${navOpen ? 'open' : ''}`} aria-label="Main navigation">
-            <a href="#about" onClick={() => setNavOpen(false)}>About</a>
-            <a href="#leadership" onClick={() => setNavOpen(false)}>Leadership</a>
-            <a href="#community" onClick={() => setNavOpen(false)}>Community</a>
-            <a href="#portfolio" onClick={() => setNavOpen(false)}>Portfolio</a>
-            <a href="#key-info" onClick={() => setNavOpen(false)}>Key Info</a>
+            {NAV_LINKS.map(({ href, label }) => (
+              <a
+                key={href}
+                href={href}
+                className={activeSection === href.slice(1) ? 'active' : ''}
+                onClick={() => setNavOpen(false)}
+              >
+                {label}
+              </a>
+            ))}
           </nav>
-          <button className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`} title={`${theme === 'light' ? 'Dark' : 'Light'} mode`}>
-            {theme === 'light' ? '◐' : '◑'}
-          </button>
-          <button className="nav-toggle" aria-label="Toggle menu" type="button" onClick={() => setNavOpen(v => !v)}>
-            <span /><span /><span />
-          </button>
+          <div className="header-actions">
+            <label className="theme-switch" aria-label="Toggle dark mode">
+              <input type="checkbox" checked={theme === 'dark'} onChange={toggleTheme} />
+              <span className="theme-slider" />
+            </label>
+            <button className="nav-toggle" aria-label="Toggle menu" type="button" onClick={() => setNavOpen(v => !v)}>
+              <span /><span /><span />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -109,7 +162,13 @@ function App() {
           <span className="hero-num">01</span>
           <div className="hero-content">
             <div className="hero-image-wrap">
-              <img src={HERO_IMAGE} alt="Yemi Adetola" className="hero-image" loading="eager" />
+              <ImgWithSkeleton src={HERO_IMAGE} alt="Yemi Adetola" className="hero-image" />
+              {qrSrc && (
+                <div className="hero-qr">
+                  <img src={qrSrc} alt="QR code to share" width={100} height={100} className="qr-img" />
+                  <span className="hero-qr-label">Scan to share</span>
+                </div>
+              )}
             </div>
             <div className="hero-text">
               <p className="hero-label">District 32 · Anne Arundel County</p>
@@ -120,7 +179,7 @@ function App() {
           </div>
         </section>
 
-        <div className="doc-container">
+        <div className="doc-container doc-style">
           <article className="doc-body">
             <Section id="about" num="02" title="About">
               <p>Yemi Adetola is a dedicated public servant, community advocate, and Democratic leader committed to strengthening representation, accountability, and civic engagement in District 32 and Anne Arundel County.</p>
@@ -145,7 +204,7 @@ function App() {
               <div className="portfolio-grid">
                 {ALL_IMAGES.map((src, i) => (
                   <div key={src} className="portfolio-item">
-                    <img src={src} alt={`Yemi Adetola ${i + 1}`} loading="lazy" />
+                    <ImgWithSkeleton src={src} alt={`Yemi Adetola ${i + 1}`} />
                     <span className="portfolio-num">{String(i + 1).padStart(2, '0')}</span>
                   </div>
                 ))}
